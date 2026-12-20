@@ -1,0 +1,334 @@
+/* Reset default spacing so our layout looks consistent across browsers */
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background-color: #f4f6f8;
+  color: #222;
+  line-height: 1.5;
+  padding: 20px;
+}
+
+/* Header styling */
+header {
+  text-align: center;
+  margin-bottom: 24px;
+}
+
+header h1 {
+  font-size: 2rem;
+  color: #111;
+}
+
+header p {
+  color: #555;
+  margin-top: 4px;
+}
+
+/* Keep the main content centered and not too wide on large screens */
+main {
+  max-width: 750px;
+  margin: 0 auto;
+}
+
+/* Category buttons row */
+.categories {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 24px;
+}
+
+.cat-btn {
+  padding: 8px 16px;
+  border: 1px solid #d0d7de;
+  border-radius: 20px;
+  background-color: #ffffff;
+  color: #333;
+  font-size: 0.95rem;
+  cursor: pointer;
+  transition: background-color 0.2s, color 0.2s;
+}
+
+.cat-btn:hover {
+  background-color: #e9ecef;
+}
+
+/* Style for the currently selected category button */
+.cat-btn.active {
+  background-color: #1a73e8;
+  color: #ffffff;
+  border-color: #1a73e8;
+}
+
+/* Stack the news cards vertically with space between them */
+.news-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Individual news card */
+.news-card {
+  background-color: #ffffff;
+  border: 1px solid #e1e4e8;
+  border-radius: 8px;
+  padding: 18px 20px;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.04);
+}
+
+.news-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.85rem;
+  color: #666;
+  margin-bottom: 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.news-source {
+  font-weight: 600;
+  color: #1a73e8;
+}
+
+.news-card h2 {
+  font-size: 1.2rem;
+  margin-bottom: 10px;
+  color: #111;
+}
+
+.read-more {
+  display: inline-block;
+  color: #1a73e8;
+  text-decoration: none;
+  font-weight: 500;
+  font-size: 0.95rem;
+}
+
+.read-more:hover {
+  text-decoration: underline;
+}
+
+
+/* Search box container */
+.search-box {
+  margin-bottom: 16px;
+}
+
+.search-box input {
+  width: 100%;
+  padding: 10px 16px;
+  border: 1px solid #d0d7de;
+  border-radius: 20px;
+  font-size: 0.95rem;
+  outline: none;
+}
+
+.search-box input:focus {
+  border-color: #1a73e8;
+}
+
+/* Loading and error messages */
+.status-message {
+  text-align: center;
+  padding: 24px;
+  color: #555;
+  background-color: #ffffff;
+  border: 1px solid #e1e4e8;
+  border-radius: 8px;
+}
+
+.status-message.error {
+  color: #b42318;
+  border-color: #fecdca;
+  background-color: #fef3f2;
+}
+
+/* Dark mode toggle button */
+.theme-btn {
+  margin-top: 12px;
+  padding: 6px 14px;
+  border: 1px solid #d0d7de;
+  border-radius: 20px;
+  background-color: #ffffff;
+  color: #333;
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+
+/* Card footer to align "Read more" and the Bookmark button */
+.card-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.bookmark-btn {
+  background: none;
+  border: 1px solid #d0d7de;
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 0.85rem;
+  cursor: pointer;
+  color: #333;
+}
+
+.bookmark-btn.saved {
+  background-color: #1a73e8;
+  color: #ffffff;
+  border-color: #1a73e8;
+}
+
+/* Dark mode color overrides */
+body.dark {
+  background-color: #121212;
+  color: #e4e6eb;
+}
+
+body.dark header h1,
+body.dark .news-card h2 {
+  color: #ffffff;
+}
+
+body.dark header p,
+body.dark .news-meta,
+body.dark .status-message {
+  color: #b0b3b8;
+}
+
+body.dark .news-card,
+body.dark .status-message,
+body.dark .cat-btn,
+body.dark .theme-btn,
+body.dark .search-box input,
+body.dark .bookmark-btn {
+  background-color: #1e1e1e;
+  border-color: #333333;
+  color: #e4e6eb;
+}
+
+body.dark .cat-btn.active,
+body.dark .bookmark-btn.saved {
+  background-color: #1a73e8;
+  border-color: #1a73e8;
+  color: #ffffff;
+}
+
+/* Article thumbnail image */
+.news-thumb {
+  width: 50%;
+  height: 200px;
+  object-fit: cover;       /* Crops nicely instead of stretching */
+  border-radius: 10px;
+  margin-bottom: 10px;
+  display: block;          /* Removes tiny extra gap underneath images */
+  background-color: #eef1f4; /* Soft placeholder background while loading */
+}
+
+/* Dark mode support for thumbnails */
+body.dark .news-thumb {
+  background-color: #160d0d;
+  filter: brightness(0.9); /* Slightly dims bright images on dark cards */
+}
+
+/* Utility class to show/hide the Sign-In screen vs. Main App */
+.hidden {
+  display: none;
+}
+
+/* Sign-In card */
+.auth-card {
+  max-width: 400px;
+  margin: 60px auto;
+  background-color: #ffffff;
+  border: 1px solid #e1e4e8;
+  border-radius: 10px;
+  padding: 28px 24px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+  text-align: center;
+}
+
+.auth-card p {
+  color: #555;
+  margin: 6px 0 20px;
+  font-size: 0.95rem;
+}
+
+#login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: left;
+}
+
+#login-form label {
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+#login-form input {
+  padding: 10px 12px;
+  border: 1px solid #d0d7de;
+  border-radius: 6px;
+  font-size: 0.95rem;
+  outline: none;
+}
+
+#login-form input:focus {
+  border-color: #1a73e8;
+}
+
+.auth-submit {
+  margin-top: 8px;
+  padding: 10px;
+  width: 100%;
+}
+
+.auth-error {
+  color: #b42318;
+  font-size: 0.85rem;
+  margin-top: 12px;
+}
+
+/* Header row with Welcome name, Dark Mode, and Log out */
+.header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.welcome-text {
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: #1a73e8;
+}
+
+/* Dark mode support for Sign-In card */
+body.dark .auth-card {
+  background-color: #1e1e1e;
+  border-color: #333333;
+  color: #e4e6eb;
+}
+
+body.dark .auth-card p {
+  color: #b0b3b8;
+}
+
+body.dark #login-form input {
+  background-color: #121212;
+  border-color: #333333;
+  color: #e4e6eb;
+}
+
+body.dark .welcome-text {
+  color: #8ab4f8;
+}

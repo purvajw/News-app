@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Simple News Reader</title>
+  <!-- Connect the CSS file so the page gets styled -->
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+
+  <!-- SIGN-IN SCREEN (shown when no user is logged in) -->
+  <section id="auth-view" class="auth-card">
+    <h1>Daily News</h1>
+    <p>Sign in to read and save your BBC News headlines</p>
+
+    <form id="login-form">
+      <label for="username-input">Name</label>
+      <input
+        type="text"
+        id="username-input"
+        placeholder="Enter your name"
+        required
+      >
+
+      <label for="password-input">Password</label>
+      <input
+        type="password"
+        id="password-input"
+        placeholder="Enter a password"
+        required
+      >
+
+      <button type="submit" class="cat-btn active auth-submit">Sign In</button>
+    </form>
+
+    <p id="auth-error" class="auth-error"></p>
+  </section>
+
+  <!-- MAIN NEWS APP (hidden until signed in) -->
+  <div id="app-view" class="hidden">
+    <header>
+      <h1>Daily News</h1>
+      <p>Pick a category to filter headlines</p>
+      <div class="header-actions">
+        <span id="welcome-text" class="welcome-text"></span>
+        <button id="theme-toggle" class="theme-btn">Dark Mode</button>
+        <button id="logout-btn" class="theme-btn">Log out</button>
+      </div>
+    </header>
+
+    <main>
+      <div class="search-box">
+        <input type="search" id="search-input" placeholder="Search headlines...">
+      </div>
+
+      <nav class="categories" id="category-buttons">
+        <button class="cat-btn active" data-category="all">All</button>
+        <button class="cat-btn" data-category="technology">Technology</button>
+        <button class="cat-btn" data-category="business">Business</button>
+        <button class="cat-btn" data-category="sports">Sports</button>
+        <button class="cat-btn" data-category="saved">Saved</button>
+      </nav>
+
+      <section class="news-list" id="news-container"></section>
+    </main>
+  </div>
+
+
+  <!-- Connect the JavaScript file at the bottom so the HTML loads first -->
+  <script src="script.js"></script>
+
+</body>
+</html>
