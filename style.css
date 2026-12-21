@@ -434,14 +434,39 @@ html, body {
     padding: 12px;
   }
 
+  /* Fix 1: Remove the big empty gap in the header */
   .top-header {
     flex-direction: column;
     align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+
+  .header-title {
+    margin-bottom: 0;
   }
 
   .top-header .header-actions {
     width: 100%;
+    margin-top: 0;
     justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  /* Fix 2: Make news card images full-width & clean on phones */
+  .news-card {
+    width: 100%;
+    flex-direction: column;
+  }
+
+  .news-thumb {
+    width: 100%;
+    height: 180px;
+    max-width: 100%;
+    object-fit: cover;
+    border-radius: 8px;
+    margin-bottom: 12px;
   }
 
   /* Single-column news feed */
@@ -449,10 +474,6 @@ html, body {
     display: grid;
     grid-template-columns: 1fr;
     gap: 16px;
-  }
-
-  .news-card {
-    width: 100%;
   }
 
   /* Larger, thumb-friendly tap targets */
@@ -473,4 +494,3 @@ html, body {
     min-height: 44px;
   }
 }
-
