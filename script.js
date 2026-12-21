@@ -3,11 +3,18 @@
 // ==========================================
 
 // BBC News RSS feed URLs (one for each category button)
-const rssFeeds = {
-  technology: "https://feeds.bbci.co.uk/news/technology/rss.xml",
-  business: "https://feeds.bbci.co.uk/news/business/rss.xml",
-  sports: "https://feeds.bbci.co.uk/sport/rss.xml"
-};
+const rssFeeds = [
+  { source: "BBC", category: "technology", url: "https://feeds.bbci.co.uk/news/technology/rss.xml" },
+  { source: "BBC", category: "business", url: "https://feeds.bbci.co.uk/news/business/rss.xml" },
+  { source: "BBC", category: "sports", url: "https://feeds.bbci.co.uk/sport/rss.xml" },
+  { source: "The Hindu", category: "technology", url: "https://www.thehindu.com/sci-tech/technology/feeder/default.rss" },
+  { source: "The Hindu", category: "business", url: "https://www.thehindu.com/business/feeder/default.rss" },
+  { source: "The Hindu", category: "sports", url: "https://www.thehindu.com/sport/feeder/default.rss" },
+  { source: "Times of India", category: "technology", url: "https://timesofindia.indiatimes.com/rssfeeds/66949542.cms" },
+  { source: "Times of India", category: "business", url: "https://timesofindia.indiatimes.com/rssfeeds/1898055.cms" },
+  { source: "Times of India", category: "sports", url: "https://timesofindia.indiatimes.com/rssfeeds/4719148.cms" }
+];
+
 
 // Free API that converts RSS XML into easy-to-read JSON
 const RSS2JSON_URL = "https://api.rss2json.com/v1/api.json?rss_url=";
@@ -20,6 +27,19 @@ const USER_KEY = "newsAppUser";
 // Store downloaded headlines here so filtering and searching stay fast
 let allArticles = [];
 let currentCategory = "all";
+
+const loadMoreBtn = document.getElementById("load-more-btn");
+const PAGE_SIZE = 10;
+let visibleCount = PAGE_SIZE;
+
+// Clicking "Load more" adds 10 more headlines to the visible limit
+if (loadMoreBtn) {
+  loadMoreBtn.addEventListener("click", () => {
+    visibleCount += PAGE_SIZE;
+    displayNews(currentCategory);
+  });
+}
+
 
 // ==========================================
 // 2. GRAB HTML ELEMENTS
@@ -64,6 +84,42 @@ function writeStorage(key, value) {
     // Ignore errors in strict privacy mode or if storage is full
   }
 }
+
+const FOLLOWED_KEY = "followedSources";
+const sourceButtons = document.querySelectorAll(".source-btn");
+
+// Default: follow all 3 newspapers on first visit
+let followedSources = readStorage(FOLLOWED_KEY, ["BBC", "The Hindu", "Times of India"]);
+if (!Array.isArray(followedSources)) {
+  followedSources = ["BBC", "The Hindu", "Times of India"];
+}
+
+// Keep button highlights in sync with followedSources
+function updateSourceButtons() {
+  sourceButtons.forEach((btn) => {
+    const source = btn.getAttribute("data-source");
+    btn.classList.toggle("active", followedSources.includes(source));
+  });
+}
+
+// Follow or unfollow when a newspaper button is clicked
+sourceButtons.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const source = btn.getAttribute("data-source");
+    if (followedSources.includes(source)) {
+      followedSources = followedSources.filter((s) => s !== source);
+    } else {
+      followedSources.push(source);
+    }
+    writeStorage(FOLLOWED_KEY, followedSources);
+    updateSourceButtons();
+    displayNews(currentCategory);
+  });
+});
+
+// Sync buttons when the page loads
+updateSourceButtons();
+
 
 // ==========================================
 // 4. BOOKMARKS (SAVED ARTICLES)
@@ -234,7 +290,7 @@ function showMessage(text, isError = false, showRetry = false) {
 // ==========================================
 
 // Download one category feed with an 8-second timeout
-async function fetchCategoryFeed(category, feedUrl) {
+async function fetchCategoryFeed(source, category, feedUrl) {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 8000);
 
@@ -255,7 +311,7 @@ async function fetchCategoryFeed(category, feedUrl) {
     // Turn each RSS item into a clean, consistent object
     return data.items.map((item) => ({
       title: item.title || "Untitled article",
-      source: data.feed?.title || "BBC News",
+      source: source, // Use exact name: "BBC", "The Hindu", or "Times of India"
       category: category,
       url: getSafeUrl(item.link),
       image: getSafeUrl(item.thumbnail || item.enclosure?.link)
@@ -281,9 +337,10 @@ function deduplicateArticles(articles) {
 async function loadNews() {
   showMessage("Loading latest BBC News headlines...");
 
-  const feedPromises = Object.entries(rssFeeds).map(([category, feedUrl]) =>
-    fetchCategoryFeed(category, feedUrl)
+   const feedPromises = rssFeeds.map((feed) =>
+    fetchCategoryFeed(feed.source, feed.category, feed.url)
   );
+
 
   // Promise.allSettled waits for all feeds without throwing away the ones that succeed
   const results = await Promise.allSettled(feedPromises);
@@ -295,6 +352,8 @@ async function loadNews() {
   const failedCount = results.filter((result) => result.status === "rejected").length;
 
   allArticles = deduplicateArticles(loadedArticles);
+  console.log("Loaded articles:", allArticles.length, allArticles);
+
 
   // Show an error/empty message only if nothing loaded at all
   if (allArticles.length === 0) {
@@ -335,10 +394,12 @@ function displayNews(selectedCategory) {
   const sourceList = selectedCategory === "saved" ? savedArticles : allArticles;
 
   // Keep only articles matching both the selected category and the search keyword
-  const filteredArticles = sourceList.filter((article) => {
+   const filteredArticles = sourceList.filter((article) => {
+    const isFollowed = followedSources.includes(article.source);
     const matchesCategory =
       selectedCategory === "all" ||
       selectedCategory === "saved" ||
+      (selectedCategory === "following" && isFollowed) ||
       article.category === selectedCategory;
     const matchesKeyword = article.title.toLowerCase().includes(keyword);
     return matchesCategory && matchesKeyword;
@@ -346,17 +407,27 @@ function displayNews(selectedCategory) {
 
   // Show a helpful message if nothing matches
   if (filteredArticles.length === 0) {
-    if (selectedCategory === "saved" && !keyword) {
+    if (selectedCategory === "following" && followedSources.length === 0) {
+      showMessage("You are not following any newspapers. Click BBC, The Hindu, or Times of India above to follow.");
+    } else if (selectedCategory === "saved" && !keyword) {
       showMessage('No saved articles yet. Click "Save" on any headline to bookmark it.');
     } else if (keyword) {
       showMessage(`No headlines match "${keyword}".`);
     } else {
       showMessage("No headlines available in this category right now.");
     }
+  if (loadMoreBtn) loadMoreBtn.classList.add("hidden");
     return;
   }
 
   // Build one card element for each matching article
+  const articlesToShow = filteredArticles.slice(0, visibleCount);
+
+if (loadMoreBtn) {
+  const hasMore = filteredArticles.length > visibleCount;
+  loadMoreBtn.classList.toggle("hidden", !hasMore);
+}
+
   filteredArticles.forEach((article) => {
     const card = document.createElement("article");
     card.className = "news-card";
@@ -433,6 +504,7 @@ categoryButtons.forEach((button) => {
     categoryButtons.forEach((btn) => btn.classList.remove("active"));
     button.classList.add("active");
     currentCategory = button.getAttribute("data-category");
+    visibleCount = PAGE_SIZE;
     displayNews(currentCategory);
   });
 });

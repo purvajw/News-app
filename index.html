@@ -12,27 +12,17 @@
 <body>
 
 
-  <!-- SIGN-IN SCREEN (shown when no user is logged in) -->
+   <!-- SIGN-IN SCREEN (only this shows when logged out) -->
   <section id="auth-view" class="auth-card">
     <h1>Daily News</h1>
-    <p>Sign in to read and save your BBC News headlines</p>
+    <p>Sign in to read and save your news headlines</p>
 
     <form id="login-form">
       <label for="username-input">Name</label>
-      <input
-        type="text"
-        id="username-input"
-        placeholder="Enter your name"
-        required
-      >
+      <input type="text" id="username-input" placeholder="Enter your name" required>
 
       <label for="password-input">Password</label>
-      <input
-        type="password"
-        id="password-input"
-        placeholder="Enter a password"
-        required
-      >
+      <input type="password" id="password-input" placeholder="Enter a password" required>
 
       <button type="submit" class="cat-btn active auth-submit">Sign In</button>
     </form>
@@ -40,10 +30,10 @@
     <p id="auth-error" class="auth-error"></p>
   </section>
 
-  <!-- MAIN NEWS APP (hidden until signed in) -->
+  <!-- MAIN NEWS APP (everything here is hidden until signed in) -->
   <div id="app-view" class="hidden">
     <header>
-      <h1>Daily News</h1>
+      <h1>Daily News  </h1>
       <p>Pick a category to filter headlines</p>
       <div class="header-actions">
         <span id="welcome-text" class="welcome-text"></span>
@@ -57,8 +47,17 @@
         <input type="search" id="search-input" placeholder="Search headlines...">
       </div>
 
+      <!-- Make sure BOTH of these are inside #app-view -->
+      <div class="sources-bar" id="source-buttons">
+        <span class="sources-label">Follow:</span>
+        <button class="source-btn active" data-source="BBC">BBC</button>
+        <button class="source-btn active" data-source="The Hindu">The Hindu</button>
+        <button class="source-btn active" data-source="Times of India">Times of India</button>
+      </div>
+
       <nav class="categories" id="category-buttons">
         <button class="cat-btn active" data-category="all">All</button>
+        <button class="cat-btn" data-category="following">Following</button>
         <button class="cat-btn" data-category="technology">Technology</button>
         <button class="cat-btn" data-category="business">Business</button>
         <button class="cat-btn" data-category="sports">Sports</button>
@@ -66,8 +65,13 @@
       </nav>
 
       <section class="news-list" id="news-container"></section>
+
+      <!-- New: Load more button -->
+      <button id="load-more-btn" class="cat-btn load-more-btn hidden">Load more</button>
+
     </main>
   </div>
+
 
 
   <!-- Connect the JavaScript file at the bottom so the HTML loads first -->

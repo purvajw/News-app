@@ -307,9 +307,9 @@ body.dark .news-thumb {
 }
 
 .welcome-text {
-  font-size: 0.9rem;
+  font-size: 1.25rem;
   font-weight: 500;
-  color: #1a73e8;
+  color: hsl(214, 90%, 15%);
 }
 
 /* Dark mode support for Sign-In card */
@@ -331,4 +331,60 @@ body.dark #login-form input {
 
 body.dark .welcome-text {
   color: #8ab4f8;
+}
+
+/* Follow / Unfollow newspapers row */
+.sources-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.sources-label {
+  font-size: 0.9rem;
+  color: #555;
+  font-weight: 500;
+}
+
+.source-btn {
+  padding: 6px 12px;
+  border: 1px solid #d0d7de;
+  border-radius: 16px;
+  background-color: #ffffff;
+  color: #555;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.source-btn.active {
+  background-color: #137333;
+  color: #ffffff;
+  border-color: #137333;
+}
+
+/* Dark mode support */
+body.dark .sources-label {
+  color: #b0b3b8;
+}
+
+body.dark .source-btn {
+  background-color: #1e1e1e;
+  border-color: #333333;
+  color: #b0b3b8;
+}
+
+body.dark .source-btn.active {
+  background-color: #137333;
+  border-color: #137333;
+  color: #ffffff;
+}
+
+/* Load more button */
+.load-more-btn {
+  display: block;
+  margin: 24px auto 0;
+  padding: 10px 24px;
 }
