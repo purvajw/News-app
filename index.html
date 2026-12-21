@@ -7,40 +7,103 @@
   <title>Simple News Reader</title>
   <!-- Connect the CSS file so the page gets styled -->
   <link rel="stylesheet" href="style.css">
+
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#1a73e8">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icon-192.png">
+
 </head>
 
 <body>
 
 
-   <!-- SIGN-IN SCREEN (only this shows when logged out) -->
-  <section id="auth-view" class="auth-card">
-    <h1>Daily News</h1>
-    <p>Sign in to read and save your news headlines</p>
+    <!-- SIGN-IN / REGISTER MODAL (hidden until user clicks Sign in or Register) -->
+  <section id="auth-view" class="auth-card hidden">
+    <h1 id="auth-title">Sign In</h1>
+    
 
-    <form id="login-form">
-      <label for="username-input">Name</label>
-      <input type="text" id="username-input" placeholder="Enter your name" required>
+        <form id="login-form">
+      <!-- Shown only in Register mode -->
+      <div id="name-field-group">
+        <label for="username-input">Name</label>
+        <input type="text" id="username-input" placeholder="Enter your name">
+      </div>
+
+      <label for="email-input">Email</label>
+      <input type="email" id="email-input" placeholder="Enter your email" required>
 
       <label for="password-input">Password</label>
-      <input type="password" id="password-input" placeholder="Enter a password" required>
-
-      <button type="submit" class="cat-btn active auth-submit">Sign In</button>
+      <input
+        type="password"
+        id="password-input"
+        placeholder="Minimum 8 characters"
+        minlength="8"
+        required
+      >
+            <button type="submit" id="auth-submit-btn" class="cat-btn active auth-submit">Sign In</button>
     </form>
 
+    
+
+
+
+     
+    </form>
+
+
     <p id="auth-error" class="auth-error"></p>
+    <button type="button" id="close-auth-btn" class="theme-btn" style="margin-top:8px;">Cancel</button>
   </section>
 
-  <!-- MAIN NEWS APP (everything here is hidden until signed in) -->
-  <div id="app-view" class="hidden">
-    <header>
-      <h1>Daily News  </h1>
-      <p>Pick a category to filter headlines</p>
+    <!-- RESET PASSWORD MODAL (shown only when arriving from a Supabase reset email link) -->
+  <section id="reset-view" class="auth-card hidden">
+    <h1>Reset Password</h1>
+    <p>Enter a new password (minimum 8 characters)</p>
+
+    <form id="reset-form">
+      <label for="new-password-input">New Password</label>
+      <input
+        type="password"
+        id="new-password-input"
+        placeholder="Minimum 8 characters"
+        minlength="8"
+        required
+      >
+      <button type="submit" id="reset-submit-btn" class="cat-btn active auth-submit">Update Password</button>
+    </form>
+
+    <p id="reset-message" class="auth-error"></p>
+    <button type="button" id="close-reset-btn" class="theme-btn" style="margin-top:8px;">Close</button>
+  </section>
+
+
+  <!-- MAIN NEWS APP (now visible immediately on load) -->
+  <div id="app-view">
+    <header class="top-header">
+      <div class="header-title">
+        <h1>Daily News</h1>
+        <p>Pick a category to filter headlines</p>
+      </div>
+
+      <!-- Top-right auth & theme controls -->
       <div class="header-actions">
-        <span id="welcome-text" class="welcome-text"></span>
         <button id="theme-toggle" class="theme-btn">Dark Mode</button>
-        <button id="logout-btn" class="theme-btn">Log out</button>
+
+        <!-- Shown when logged out -->
+        <div id="logged-out-controls">
+          <button id="open-register-btn" class="theme-btn">Register</button>
+          <button id="open-signin-btn" class="cat-btn active">Sign in</button>
+        </div>
+
+        <!-- Shown when logged in -->
+        <div id="logged-in-controls" class="hidden">
+          <span id="welcome-text" class="welcome-text"></span>
+          <button id="logout-btn" class="theme-btn">Log out</button>
+        </div>
       </div>
     </header>
+
 
     <main>
       <div class="search-box">
@@ -73,6 +136,9 @@
   </div>
 
 
+    <!-- Load Supabase JS client from CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="script.js"></script>
 
   <!-- Connect the JavaScript file at the bottom so the HTML loads first -->
   <script src="script.js"></script>

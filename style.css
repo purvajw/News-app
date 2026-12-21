@@ -309,7 +309,7 @@ body.dark .news-thumb {
 .welcome-text {
   font-size: 1.25rem;
   font-weight: 500;
-  color: hsl(214, 90%, 15%);
+  color: rgba(23, 33, 226, 0.992);
 }
 
 /* Dark mode support for Sign-In card */
@@ -388,3 +388,89 @@ body.dark .source-btn.active {
   margin: 24px auto 0;
   padding: 10px 24px;
 }
+
+/* Top header layout with auth buttons on the right */
+.top-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 120px;
+  max-width: 750px;
+  margin: 0 auto 24px;
+  text-align: left;
+}
+
+.top-header .header-actions {
+  margin-top: 0;
+  justify-content: flex-end;
+}
+
+/* Keep the Sign-in / Register card nicely centered when opened */
+.auth-card {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 90%;
+  max-width: 400px;
+  margin: 0;
+  z-index: 1000;
+}
+
+/* Prevent horizontal scrolling on all screen sizes */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+/* Mobile responsiveness (phones and small tablets) */
+@media (max-width: 640px) {
+  body {
+    padding: 12px;
+  }
+
+  .top-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .top-header .header-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  /* Single-column news feed */
+  .news-list {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  .news-card {
+    width: 100%;
+  }
+
+  /* Larger, thumb-friendly tap targets */
+  .cat-btn,
+  .source-btn,
+  .theme-btn,
+  .bookmark-btn,
+  .read-more {
+    min-height: 44px;
+    padding: 10px 14px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .search-box input {
+    width: 100%;
+    min-height: 44px;
+  }
+}
+

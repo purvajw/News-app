@@ -1,8 +1,20 @@
 // ==========================================
-// 1. SETTINGS & DATA
+// 1. SUPABASE CONFIG & APP SETTINGS
 // ==========================================
 
-// BBC News RSS feed URLs (one for each category button)
+// Paste your Supabase Project URL and anon public key here
+const SUPABASE_CONFIG = {
+  url: "https://ywyoazjjqfvlrfwoanjs.supabase.co",
+  anonKey: "sb_publishable_eVDadsD4kZoP7JyVGcZslg_N7IcBwME"
+};
+
+
+const supabaseClient = window.supabase.createClient(
+  SUPABASE_CONFIG.url,
+  SUPABASE_CONFIG.anonKey
+);
+
+// RSS feeds for BBC, The Hindu, and Times of India
 const rssFeeds = [
   { source: "BBC", category: "technology", url: "https://feeds.bbci.co.uk/news/technology/rss.xml" },
   { source: "BBC", category: "business", url: "https://feeds.bbci.co.uk/news/business/rss.xml" },
@@ -15,58 +27,55 @@ const rssFeeds = [
   { source: "Times of India", category: "sports", url: "https://timesofindia.indiatimes.com/rssfeeds/4719148.cms" }
 ];
 
-
-// Free API that converts RSS XML into easy-to-read JSON
 const RSS2JSON_URL = "https://api.rss2json.com/v1/api.json?rss_url=";
-
-// Names ("keys") we use when saving data in the browser's localStorage
-const BOOKMARKS_KEY = "bookmarkedNews";
 const THEME_KEY = "theme";
-const USER_KEY = "newsAppUser";
-
-// Store downloaded headlines here so filtering and searching stay fast
-let allArticles = [];
-let currentCategory = "all";
-
-const loadMoreBtn = document.getElementById("load-more-btn");
+const FOLLOWED_KEY = "followedSources";
 const PAGE_SIZE = 10;
+
+// App state
+let allArticles = [];
+let savedArticles = [];
+let currentCategory = "all";
+let currentUser = null;
+let authMode = "signin";
 let visibleCount = PAGE_SIZE;
-
-// Clicking "Load more" adds 10 more headlines to the visible limit
-if (loadMoreBtn) {
-  loadMoreBtn.addEventListener("click", () => {
-    visibleCount += PAGE_SIZE;
-    displayNews(currentCategory);
-  });
-}
-
 
 // ==========================================
 // 2. GRAB HTML ELEMENTS
 // ==========================================
 
-// Sign-in screen elements
+// Auth modal & top-right header controls
 const authView = document.getElementById("auth-view");
-const appView = document.getElementById("app-view");
+const authTitle = document.getElementById("auth-title");
+const authSubmitBtn = document.getElementById("auth-submit-btn");
 const loginForm = document.getElementById("login-form");
+const nameFieldGroup = document.getElementById("name-field-group");
 const usernameInput = document.getElementById("username-input");
+const emailInput = document.getElementById("email-input");
 const passwordInput = document.getElementById("password-input");
 const authError = document.getElementById("auth-error");
+
+const loggedOutControls = document.getElementById("logged-out-controls");
+const loggedInControls = document.getElementById("logged-in-controls");
+const openRegisterBtn = document.getElementById("open-register-btn");
+const openSigninBtn = document.getElementById("open-signin-btn");
+const closeAuthBtn = document.getElementById("close-auth-btn");
 const welcomeText = document.getElementById("welcome-text");
 const logoutBtn = document.getElementById("logout-btn");
 
-// News app elements
+// News feed controls
 const newsContainer = document.getElementById("news-container");
-const categoryButtons = document.querySelectorAll(".cat-btn");
+const categoryButtons = document.querySelectorAll(".cat-btn[data-category]");
+const sourceButtons = document.querySelectorAll(".source-btn");
 const searchInput = document.getElementById("search-input");
 const themeToggle = document.getElementById("theme-toggle");
 const savedTabBtn = document.querySelector('[data-category="saved"]');
+const loadMoreBtn = document.getElementById("load-more-btn");
 
 // ==========================================
 // 3. SAFE LOCALSTORAGE HELPERS
 // ==========================================
 
-// Read data from localStorage without crashing if data is corrupted
 function readStorage(key, fallback) {
   try {
     const raw = localStorage.getItem(key);
@@ -76,25 +85,41 @@ function readStorage(key, fallback) {
   }
 }
 
-// Save data to localStorage safely (converted to a text string with JSON.stringify)
 function writeStorage(key, value) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
   } catch {
-    // Ignore errors in strict privacy mode or if storage is full
+    // Ignore storage quota or privacy-mode errors
   }
 }
 
-const FOLLOWED_KEY = "followedSources";
-const sourceButtons = document.querySelectorAll(".source-btn");
+// ==========================================
+// 4. DARK MODE
+// ==========================================
 
-// Default: follow all 3 newspapers on first visit
+if (themeToggle) {
+  const savedTheme = readStorage(THEME_KEY, "light");
+  if (savedTheme === "dark") {
+    document.body.classList.add("dark");
+    themeToggle.textContent = "Light Mode";
+  }
+
+  themeToggle.addEventListener("click", () => {
+    const isDark = document.body.classList.toggle("dark");
+    themeToggle.textContent = isDark ? "Light Mode" : "Dark Mode";
+    writeStorage(THEME_KEY, isDark ? "dark" : "light");
+  });
+}
+
+// ==========================================
+// 5. FOLLOW / UNFOLLOW NEWSPAPERS
+// ==========================================
+
 let followedSources = readStorage(FOLLOWED_KEY, ["BBC", "The Hindu", "Times of India"]);
 if (!Array.isArray(followedSources)) {
   followedSources = ["BBC", "The Hindu", "Times of India"];
 }
 
-// Keep button highlights in sync with followedSources
 function updateSourceButtons() {
   sourceButtons.forEach((btn) => {
     const source = btn.getAttribute("data-source");
@@ -102,7 +127,6 @@ function updateSourceButtons() {
   });
 }
 
-// Follow or unfollow when a newspaper button is clicked
 sourceButtons.forEach((btn) => {
   btn.addEventListener("click", () => {
     const source = btn.getAttribute("data-source");
@@ -113,143 +137,261 @@ sourceButtons.forEach((btn) => {
     }
     writeStorage(FOLLOWED_KEY, followedSources);
     updateSourceButtons();
+    visibleCount = PAGE_SIZE;
     displayNews(currentCategory);
   });
 });
 
-// Sync buttons when the page loads
 updateSourceButtons();
 
 
+
+
+
+
+
+
 // ==========================================
-// 4. BOOKMARKS (SAVED ARTICLES)
+// 6. SUPABASE AUTH (REGISTER, SIGN IN, LOG OUT)
 // ==========================================
 
-// Load saved article objects from localStorage (or start with an empty list)
-let savedArticles = readStorage(BOOKMARKS_KEY, []);
-if (!Array.isArray(savedArticles)) {
-  savedArticles = [];
+function openAuthModal(mode) {
+  authMode = mode;
+  const isRegister = mode === "register";
+
+  
+  if (authTitle) authTitle.textContent = isRegister ? "Register" : "Sign In";
+  if (authSubmitBtn) authSubmitBtn.textContent = isRegister ? "Create Account" : "Sign In";
+  if (nameFieldGroup) nameFieldGroup.classList.toggle("hidden", !isRegister);
+  if (usernameInput) usernameInput.required = isRegister;
+  if (authError) authError.textContent = "";
+  if (authView) authView.classList.remove("hidden");
 }
 
-// Update the "Saved" button text to show how many articles are bookmarked
+if (openRegisterBtn) {
+  openRegisterBtn.addEventListener("click", () => openAuthModal("register"));
+}
+
+if (openSigninBtn) {
+  openSigninBtn.addEventListener("click", () => openAuthModal("signin"));
+}
+
+if (closeAuthBtn) {
+  closeAuthBtn.addEventListener("click", () => {
+    if (authView) authView.classList.add("hidden");
+  });
+}
+
+function updateAuthUI(user) {
+  currentUser = user;
+  if (authView) authView.classList.add("hidden");
+
+  if (user) {
+    const displayName = user.user_metadata?.full_name || user.email;
+    if (loggedOutControls) loggedOutControls.classList.add("hidden");
+    if (loggedInControls) loggedInControls.classList.remove("hidden");
+    if (welcomeText) welcomeText.textContent = displayName;
+    loadSavedArticles();
+  } else {
+    if (loggedOutControls) loggedOutControls.classList.remove("hidden");
+    if (loggedInControls) loggedInControls.classList.add("hidden");
+    if (welcomeText) welcomeText.textContent = "";
+
+    savedArticles = [];
+    updateSavedCount();
+
+    // If user logs out while on the Saved tab, send them back to All
+    if (currentCategory === "saved") {
+      currentCategory = "all";
+      categoryButtons.forEach((btn) => {
+        btn.classList.toggle("active", btn.getAttribute("data-category") === "all");
+      });
+    }
+    displayNews(currentCategory);
+  }
+}
+
+if (loginForm) {
+  loginForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (authError) authError.textContent = "";
+
+    const name = usernameInput.value.trim();
+    const email = emailInput.value.trim();
+    const password = passwordInput.value;
+
+    if (authMode === "register" && !name) {
+      authError.textContent = "Please enter your name.";
+      return;
+    }
+
+    if (password.length < 8) {
+      authError.textContent = "Password must be at least 8 characters.";
+      return;
+    }
+
+    authSubmitBtn.disabled = true;
+
+    try {
+      if (authMode === "register") {
+        const { data, error } = await supabaseClient.auth.signUp({
+          email,
+          password,
+          options: { data: { full_name: name } }
+        });
+
+        if (error) {
+          authError.textContent = error.message;
+          return;
+        }
+
+        if (!data.session) {
+          authError.textContent =
+            "Account created! Please check your email to confirm, then sign in.";
+          return;
+        }
+
+        loginForm.reset();
+        updateAuthUI(data.user);
+      } else {
+        const { data, error } = await supabaseClient.auth.signInWithPassword({
+          email,
+          password
+        });
+
+        if (error) {
+          authError.textContent = "Invalid email or password. Please try again.";
+          return;
+        }
+
+        loginForm.reset();
+        updateAuthUI(data.user);
+      }
+    } finally {
+      authSubmitBtn.disabled = false;
+    }
+  });
+}
+
+if (logoutBtn) {
+  logoutBtn.addEventListener("click", async () => {
+    await supabaseClient.auth.signOut();
+    updateAuthUI(null);
+  });
+}
+
+async function initAuth() {
+  const { data } = await supabaseClient.auth.getSession();
+  updateAuthUI(data.session?.user || null);
+}
+
+
+
+
+
+
+
+
+// ==========================================
+// 7. SUPABASE SAVED ARTICLES (PER USER)
+// ==========================================
+
 function updateSavedCount() {
   if (!savedTabBtn) return;
   const count = savedArticles.length;
   savedTabBtn.textContent = count > 0 ? `Saved (${count})` : "Saved";
 }
 
-// Check if an article is already in our savedArticles list
 function isArticleSaved(url) {
   return Boolean(url) && savedArticles.some((item) => item.url === url);
 }
 
-// Add or remove an article from bookmarks when the user clicks "Save" / "Saved"
-function toggleBookmark(article) {
-  if (!article.url) return;
-
-  if (isArticleSaved(article.url)) {
-    // Keep every saved article EXCEPT the one we just clicked
-    savedArticles = savedArticles.filter((item) => item.url !== article.url);
-  } else {
-    // Save the full article object so it never vanishes if it leaves the RSS feed
-    savedArticles.push({
-      title: article.title,
-      source: article.source,
-      category: article.category,
-      url: article.url,
-      image: article.image
-    });
+async function loadSavedArticles() {
+  if (!currentUser) {
+    savedArticles = [];
+    updateSavedCount();
+    displayNews(currentCategory);
+    return;
   }
 
-  writeStorage(BOOKMARKS_KEY, savedArticles);
+  const { data, error } = await supabaseClient
+    .from("saved_articles")
+    .select("title, source, category, url, image")
+    .eq("user_id", currentUser.id)
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    console.error("Failed to load saved articles:", error.message);
+    return;
+  }
+
+  savedArticles = data || [];
   updateSavedCount();
   displayNews(currentCategory);
 }
 
-// ==========================================
-// 5. DARK MODE
-// ==========================================
+async function toggleBookmark(article, buttonEl) {
+  if (!article.url) return;
 
-if (themeToggle) {
-  // Check if the user chose dark mode on a previous visit
-  const savedTheme = readStorage(THEME_KEY, "light");
-  if (savedTheme === "dark") {
-    document.body.classList.add("dark");
-    themeToggle.textContent = "Light Mode";
+  // Ask logged-out users to sign in first
+  if (!currentUser) {
+    openAuthModal("signin");
+    if (authError) authError.textContent = "Please sign in to save articles.";
+    return;
   }
 
-  // Switch between light and dark mode on click
-  themeToggle.addEventListener("click", () => {
-    const isDark = document.body.classList.toggle("dark");
-    themeToggle.textContent = isDark ? "Light Mode" : "Dark Mode";
-    writeStorage(THEME_KEY, isDark ? "dark" : "light");
-  });
-}
+  // Disable button while request runs to prevent double-click duplicates
+  if (buttonEl) buttonEl.disabled = true;
 
-// ==========================================
-// 6. SIGN-IN & LOG-OUT
-// ==========================================
+  try {
+    if (isArticleSaved(article.url)) {
+      const { error } = await supabaseClient
+        .from("saved_articles")
+        .delete()
+        .eq("user_id", currentUser.id)
+        .eq("url", article.url);
 
-// Show either the sign-in card or the main news app depending on saved user data
-function updateAuthUI() {
-  const user = readStorage(USER_KEY, null);
+      if (error) {
+        alert("Could not remove bookmark. Please try again.");
+        console.error("Failed to remove bookmark:", error.message);
+        return;
+      }
 
-  if (user && user.name) {
-    // User is signed in: hide login screen, show news app
-    authView.classList.add("hidden");
-    appView.classList.remove("hidden");
-    welcomeText.textContent = `Hi, ${user.name}`;
+      savedArticles = savedArticles.filter((item) => item.url !== article.url);
+    } else {
+      const newRow = {
+        user_id: currentUser.id,
+        title: article.title,
+        source: article.source,
+        category: article.category,
+        url: article.url,
+        image: article.image || null
+      };
+
+      const { error } = await supabaseClient
+        .from("saved_articles")
+        .insert(newRow);
+
+      if (error) {
+        alert("Could not save bookmark. Please try again.");
+        console.error("Failed to save bookmark:", error.message);
+        return;
+      }
+
+      savedArticles.unshift(newRow);
+    }
+
     updateSavedCount();
-    loadNews();
-  } else {
-    // User is not signed in: show login screen, hide news app
-    authView.classList.remove("hidden");
-    appView.classList.add("hidden");
+    displayNews(currentCategory);
+  } finally {
+    if (buttonEl) buttonEl.disabled = false;
   }
 }
 
-// Run when the user clicks "Sign In"
-if (loginForm) {
-  loginForm.addEventListener("submit", (event) => {
-    event.preventDefault(); // Stop the browser from reloading the page
-
-    const name = usernameInput.value.trim();
-    const password = passwordInput.value.trim();
-
-    // Basic check: require a name and at least a 4-character password
-    if (!name || password.length < 4) {
-      authError.textContent = "Please enter your name and a password (at least 4 characters).";
-      return;
-    }
-
-    authError.textContent = "";
-
-    // Save to localStorage (for learning/demo only—never do this for real passwords!)
-    writeStorage(USER_KEY, { name, password });
-
-    // Clear the inputs and open the news app
-    loginForm.reset();
-    updateAuthUI();
-  });
-}
-
-// Run when the user clicks "Log out"
-if (logoutBtn) {
-  logoutBtn.addEventListener("click", () => {
-    try {
-      localStorage.removeItem(USER_KEY);
-    } catch {
-      // Ignore storage errors
-    }
-    updateAuthUI();
-  });
-}
-
 // ==========================================
-// 7. HELPER FUNCTIONS (URL CHECK & MESSAGES)
+// 8. HELPERS & FETCHING RSS FEEDS
 // ==========================================
 
-// Make sure a link is a real http:// or https:// web address
 function getSafeUrl(url) {
   try {
     const parsed = new URL(url);
@@ -261,15 +403,14 @@ function getSafeUrl(url) {
   }
 }
 
-// Show a loading, empty, or error message safely using textContent
 function showMessage(text, isError = false, showRetry = false) {
-  newsContainer.textContent = ""; // Clear old content
+  newsContainer.textContent = "";
 
   const box = document.createElement("div");
   box.className = isError ? "status-message error" : "status-message";
 
   const paragraph = document.createElement("p");
-  paragraph.textContent = text; // textContent prevents HTML/script injection (XSS)
+  paragraph.textContent = text;
   box.appendChild(paragraph);
 
   if (showRetry) {
@@ -285,11 +426,6 @@ function showMessage(text, isError = false, showRetry = false) {
   newsContainer.appendChild(box);
 }
 
-// ==========================================
-// 8. FETCHING LIVE NEWS FROM BBC RSS FEEDS
-// ==========================================
-
-// Download one category feed with an 8-second timeout
 async function fetchCategoryFeed(source, category, feedUrl) {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 8000);
@@ -308,21 +444,18 @@ async function fetchCategoryFeed(source, category, feedUrl) {
       throw new Error("Could not convert RSS feed.");
     }
 
-    // Turn each RSS item into a clean, consistent object
     return data.items.map((item) => ({
       title: item.title || "Untitled article",
-      source: source, // Use exact name: "BBC", "The Hindu", or "Times of India"
+      source: source,
       category: category,
       url: getSafeUrl(item.link),
       image: getSafeUrl(item.thumbnail || item.enclosure?.link)
     }));
   } finally {
-    // Always stop the timeout timer once the request finishes
     clearTimeout(timeoutId);
   }
 }
 
-// Remove duplicate stories (e.g., an article listed in both Tech and Business)
 function deduplicateArticles(articles) {
   const seenUrls = new Set();
   return articles.filter((article) => {
@@ -333,16 +466,13 @@ function deduplicateArticles(articles) {
   });
 }
 
-// Fetch all 3 BBC feeds at the same time
 async function loadNews() {
-  showMessage("Loading latest BBC News headlines...");
+  showMessage("Loading latest news headlines...");
 
-   const feedPromises = rssFeeds.map((feed) =>
+  const feedPromises = rssFeeds.map((feed) =>
     fetchCategoryFeed(feed.source, feed.category, feed.url)
   );
 
-
-  // Promise.allSettled waits for all feeds without throwing away the ones that succeed
   const results = await Promise.allSettled(feedPromises);
 
   const loadedArticles = results
@@ -350,12 +480,8 @@ async function loadNews() {
     .flatMap((result) => result.value);
 
   const failedCount = results.filter((result) => result.status === "rejected").length;
-
   allArticles = deduplicateArticles(loadedArticles);
-  console.log("Loaded articles:", allArticles.length, allArticles);
 
-
-  // Show an error/empty message only if nothing loaded at all
   if (allArticles.length === 0) {
     if (!navigator.onLine) {
       showMessage(
@@ -383,18 +509,16 @@ async function loadNews() {
 }
 
 // ==========================================
-// 9. DISPLAYING HEADLINES ON THE PAGE
+// 9. DISPLAYING HEADLINES & LOAD MORE
 // ==========================================
 
 function displayNews(selectedCategory) {
-  newsContainer.textContent = ""; // Wipe previous cards
-  const keyword = searchInput.value.trim().toLowerCase();
+  newsContainer.textContent = "";
+  const keyword = searchInput ? searchInput.value.trim().toLowerCase() : "";
 
-  // If on the "Saved" tab, search inside savedArticles; otherwise search allArticles
   const sourceList = selectedCategory === "saved" ? savedArticles : allArticles;
 
-  // Keep only articles matching both the selected category and the search keyword
-   const filteredArticles = sourceList.filter((article) => {
+  const filteredArticles = sourceList.filter((article) => {
     const isFollowed = followedSources.includes(article.source);
     const matchesCategory =
       selectedCategory === "all" ||
@@ -405,10 +529,13 @@ function displayNews(selectedCategory) {
     return matchesCategory && matchesKeyword;
   });
 
-  // Show a helpful message if nothing matches
   if (filteredArticles.length === 0) {
+    if (loadMoreBtn) loadMoreBtn.classList.add("hidden");
+
     if (selectedCategory === "following" && followedSources.length === 0) {
       showMessage("You are not following any newspapers. Click BBC, The Hindu, or Times of India above to follow.");
+    } else if (selectedCategory === "saved" && !currentUser) {
+      showMessage("Please sign in to view your saved articles.");
     } else if (selectedCategory === "saved" && !keyword) {
       showMessage('No saved articles yet. Click "Save" on any headline to bookmark it.');
     } else if (keyword) {
@@ -416,23 +543,20 @@ function displayNews(selectedCategory) {
     } else {
       showMessage("No headlines available in this category right now.");
     }
-  if (loadMoreBtn) loadMoreBtn.classList.add("hidden");
     return;
   }
 
-  // Build one card element for each matching article
   const articlesToShow = filteredArticles.slice(0, visibleCount);
 
-if (loadMoreBtn) {
-  const hasMore = filteredArticles.length > visibleCount;
-  loadMoreBtn.classList.toggle("hidden", !hasMore);
-}
+  if (loadMoreBtn) {
+    const hasMore = filteredArticles.length > visibleCount;
+    loadMoreBtn.classList.toggle("hidden", !hasMore);
+  }
 
-  filteredArticles.forEach((article) => {
+  articlesToShow.forEach((article) => {
     const card = document.createElement("article");
     card.className = "news-card";
 
-    // Optional thumbnail image (automatically removed if it fails to load)
     if (article.image) {
       const img = document.createElement("img");
       img.src = article.image;
@@ -442,7 +566,6 @@ if (loadMoreBtn) {
       card.appendChild(img);
     }
 
-    // Top row: news source and category label
     const meta = document.createElement("div");
     meta.className = "news-meta";
 
@@ -457,12 +580,10 @@ if (loadMoreBtn) {
     meta.appendChild(categorySpan);
     card.appendChild(meta);
 
-    // Article headline
     const heading = document.createElement("h2");
     heading.textContent = article.title;
     card.appendChild(heading);
 
-    // Bottom row: "Read more" link and "Save / Saved" button
     const actions = document.createElement("div");
     actions.className = "card-actions";
 
@@ -479,7 +600,7 @@ if (loadMoreBtn) {
       const bookmarkBtn = document.createElement("button");
       bookmarkBtn.className = saved ? "bookmark-btn saved" : "bookmark-btn";
       bookmarkBtn.textContent = saved ? "Saved" : "Save";
-      bookmarkBtn.addEventListener("click", () => toggleBookmark(article));
+      bookmarkBtn.addEventListener("click", () => toggleBookmark(article, bookmarkBtn));
       actions.appendChild(bookmarkBtn);
     } else {
       const unavailable = document.createElement("span");
@@ -498,7 +619,6 @@ if (loadMoreBtn) {
 // 10. EVENT LISTENERS & STARTUP
 // ==========================================
 
-// Category button clicks
 categoryButtons.forEach((button) => {
   button.addEventListener("click", () => {
     categoryButtons.forEach((btn) => btn.classList.remove("active"));
@@ -509,12 +629,30 @@ categoryButtons.forEach((button) => {
   });
 });
 
-// Live search filtering as the user types
 if (searchInput) {
   searchInput.addEventListener("input", () => {
+    visibleCount = PAGE_SIZE;
     displayNews(currentCategory);
   });
 }
 
-// Kick off the app: check if someone is already signed in
-updateAuthUI();
+if (loadMoreBtn) {
+  loadMoreBtn.addEventListener("click", () => {
+    visibleCount += PAGE_SIZE;
+    displayNews(currentCategory);
+  });
+}
+
+// Start the app: load news immediately and check if a Supabase user is signed in
+initAuth();
+updateSavedCount();
+loadNews();
+
+// Register service worker for PWA installability
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js").catch((err) => {
+      console.warn("Service worker registration failed:", err);
+    });
+  });
+}
