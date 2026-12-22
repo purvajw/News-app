@@ -2,32 +2,20 @@
 // 1. SUPABASE CONFIG & APP SETTINGS
 // ==========================================
 
-// Paste your Supabase Project URL and anon public key here
 const SUPABASE_CONFIG = {
   url: "https://ywyoazjjqfvlrfwoanjs.supabase.co",
   anonKey: "sb_publishable_eVDadsD4kZoP7JyVGcZslg_N7IcBwME"
 };
-
 
 const supabaseClient = window.supabase.createClient(
   SUPABASE_CONFIG.url,
   SUPABASE_CONFIG.anonKey
 );
 
-// RSS feeds for BBC, The Hindu, and Times of India
-const rssFeeds = [
-  { source: "BBC", category: "technology", url: "https://feeds.bbci.co.uk/news/technology/rss.xml" },
-  { source: "BBC", category: "business", url: "https://feeds.bbci.co.uk/news/business/rss.xml" },
-  { source: "BBC", category: "sports", url: "https://feeds.bbci.co.uk/sport/rss.xml" },
-  { source: "The Hindu", category: "technology", url: "https://www.thehindu.com/sci-tech/technology/feeder/default.rss" },
-  { source: "The Hindu", category: "business", url: "https://www.thehindu.com/business/feeder/default.rss" },
-  { source: "The Hindu", category: "sports", url: "https://www.thehindu.com/sport/feeder/default.rss" },
-  { source: "Times of India", category: "technology", url: "https://timesofindia.indiatimes.com/rssfeeds/66949542.cms" },
-  { source: "Times of India", category: "business", url: "https://timesofindia.indiatimes.com/rssfeeds/1898055.cms" },
-  { source: "Times of India", category: "sports", url: "https://timesofindia.indiatimes.com/rssfeeds/4719148.cms" }
-];
+// Supabase Edge Function URL (your GNews API key stays secret on the server)
+const NEWS_FUNCTION_URL = `${SUPABASE_CONFIG.url}/functions/v1/super-task`;
+const NEWS_CATEGORIES = ["technology", "business", "sports"];
 
-const RSS2JSON_URL = "https://api.rss2json.com/v1/api.json?rss_url=";
 const THEME_KEY = "theme";
 const FOLLOWED_KEY = "followedSources";
 const PAGE_SIZE = 10;
@@ -54,6 +42,15 @@ const usernameInput = document.getElementById("username-input");
 const emailInput = document.getElementById("email-input");
 const passwordInput = document.getElementById("password-input");
 const authError = document.getElementById("auth-error");
+
+// Forgot password & Reset modal elements
+const forgotPasswordBtn = document.getElementById("forgot-password-btn");
+const resetView = document.getElementById("reset-view");
+const resetForm = document.getElementById("reset-form");
+const newPasswordInput = document.getElementById("new-password-input");
+const resetSubmitBtn = document.getElementById("reset-submit-btn");
+const resetMessage = document.getElementById("reset-message");
+const closeResetBtn = document.getElementById("close-reset-btn");
 
 const loggedOutControls = document.getElementById("logged-out-controls");
 const loggedInControls = document.getElementById("logged-in-controls");
@@ -144,27 +141,23 @@ sourceButtons.forEach((btn) => {
 
 updateSourceButtons();
 
-
-
-
-
-
-
-
 // ==========================================
-// 6. SUPABASE AUTH (REGISTER, SIGN IN, LOG OUT)
+// 6. SUPABASE AUTH (REGISTER, SIGN IN, RESET, LOG OUT)
 // ==========================================
 
 function openAuthModal(mode) {
   authMode = mode;
   const isRegister = mode === "register";
 
-  
   if (authTitle) authTitle.textContent = isRegister ? "Register" : "Sign In";
   if (authSubmitBtn) authSubmitBtn.textContent = isRegister ? "Create Account" : "Sign In";
   if (nameFieldGroup) nameFieldGroup.classList.toggle("hidden", !isRegister);
   if (usernameInput) usernameInput.required = isRegister;
-  if (authError) authError.textContent = "";
+  if (forgotPasswordBtn) forgotPasswordBtn.classList.toggle("hidden", isRegister);
+  if (authError) {
+    authError.classList.remove("reset-success");
+    authError.textContent = "";
+  }
   if (authView) authView.classList.remove("hidden");
 }
 
@@ -214,7 +207,10 @@ function updateAuthUI(user) {
 if (loginForm) {
   loginForm.addEventListener("submit", async (event) => {
     event.preventDefault();
-    if (authError) authError.textContent = "";
+    if (authError) {
+      authError.classList.remove("reset-success");
+      authError.textContent = "";
+    }
 
     const name = usernameInput.value.trim();
     const email = emailInput.value.trim();
@@ -246,6 +242,7 @@ if (loginForm) {
         }
 
         if (!data.session) {
+          authError.classList.add("reset-success");
           authError.textContent =
             "Account created! Please check your email to confirm, then sign in.";
           return;
@@ -273,6 +270,89 @@ if (loginForm) {
   });
 }
 
+// Send Supabase password reset email
+if (forgotPasswordBtn) {
+  forgotPasswordBtn.addEventListener("click", async () => {
+    const email = emailInput.value.trim();
+    if (!email) {
+      authError.classList.remove("reset-success");
+      authError.textContent =
+        "Enter your email address above first, then click Forgot password?.";
+      return;
+    }
+
+    forgotPasswordBtn.disabled = true;
+    try {
+      const redirectTo = window.location.origin + window.location.pathname;
+      const { error } = await supabaseClient.auth.resetPasswordForEmail(email, {
+        redirectTo
+      });
+
+      if (error) {
+        authError.classList.remove("reset-success");
+        authError.textContent = error.message;
+      } else {
+        authError.classList.add("reset-success");
+        authError.textContent = "Password reset link sent! Check your email inbox.";
+      }
+    } finally {
+      forgotPasswordBtn.disabled = false;
+    }
+  });
+}
+
+// Listen for password recovery links and sign-in events
+supabaseClient.auth.onAuthStateChange((event, session) => {
+  if (event === "PASSWORD_RECOVERY") {
+    if (authView) authView.classList.add("hidden");
+    if (resetMessage) {
+      resetMessage.classList.remove("reset-success");
+      resetMessage.textContent = "";
+    }
+    if (resetView) resetView.classList.remove("hidden");
+  } else if (event === "SIGNED_IN" && session?.user) {
+    updateAuthUI(session.user);
+  }
+});
+
+// Handle setting a new password from the recovery modal
+if (resetForm) {
+  resetForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    resetMessage.classList.remove("reset-success");
+    resetMessage.textContent = "";
+
+    const newPassword = newPasswordInput.value;
+    if (newPassword.length < 8) {
+      resetMessage.textContent = "Password must be at least 8 characters.";
+      return;
+    }
+
+    resetSubmitBtn.disabled = true;
+    try {
+      const { error } = await supabaseClient.auth.updateUser({
+        password: newPassword
+      });
+
+      if (error) {
+        resetMessage.textContent = error.message;
+      } else {
+        resetMessage.classList.add("reset-success");
+        resetMessage.textContent = "Password updated! You are now signed in.";
+        resetForm.reset();
+      }
+    } finally {
+      resetSubmitBtn.disabled = false;
+    }
+  });
+}
+
+if (closeResetBtn) {
+  closeResetBtn.addEventListener("click", () => {
+    if (resetView) resetView.classList.add("hidden");
+  });
+}
+
 if (logoutBtn) {
   logoutBtn.addEventListener("click", async () => {
     await supabaseClient.auth.signOut();
@@ -284,13 +364,6 @@ async function initAuth() {
   const { data } = await supabaseClient.auth.getSession();
   updateAuthUI(data.session?.user || null);
 }
-
-
-
-
-
-
-
 
 // ==========================================
 // 7. SUPABASE SAVED ARTICLES (PER USER)
@@ -389,7 +462,7 @@ async function toggleBookmark(article, buttonEl) {
 }
 
 // ==========================================
-// 8. HELPERS & FETCHING RSS FEEDS
+// 8. HELPERS & FETCHING GNEWS VIA EDGE FUNCTION
 // ==========================================
 
 function getSafeUrl(url) {
@@ -426,30 +499,37 @@ function showMessage(text, isError = false, showRetry = false) {
   newsContainer.appendChild(box);
 }
 
-async function fetchCategoryFeed(source, category, feedUrl) {
+async function fetchCategoryFeed(category) {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 8000);
 
   try {
-    const apiUrl = RSS2JSON_URL + encodeURIComponent(feedUrl);
-    const response = await fetch(apiUrl, { signal: controller.signal });
+    const response = await fetch(
+      `${NEWS_FUNCTION_URL}?category=${encodeURIComponent(category)}`,
+      {
+        headers: {
+          apikey: SUPABASE_CONFIG.anonKey,
+          Authorization: `Bearer ${SUPABASE_CONFIG.anonKey}`
+        },
+        signal: controller.signal
+      }
+    );
 
     if (!response.ok) {
       throw new Error(`HTTP error ${response.status}`);
     }
 
     const data = await response.json();
-
-    if (data.status !== "ok" || !Array.isArray(data.items)) {
-      throw new Error("Could not convert RSS feed.");
+    if (!Array.isArray(data.articles)) {
+      throw new Error("Invalid news response.");
     }
 
-    return data.items.map((item) => ({
+    return data.articles.map((item) => ({
       title: item.title || "Untitled article",
-      source: source,
+      source: item.source || "GNews",
       category: category,
-      url: getSafeUrl(item.link),
-      image: getSafeUrl(item.thumbnail || item.enclosure?.link)
+      url: getSafeUrl(item.url),
+      image: getSafeUrl(item.image)
     }));
   } finally {
     clearTimeout(timeoutId);
@@ -469,11 +549,9 @@ function deduplicateArticles(articles) {
 async function loadNews() {
   showMessage("Loading latest news headlines...");
 
-  const feedPromises = rssFeeds.map((feed) =>
-    fetchCategoryFeed(feed.source, feed.category, feed.url)
+  const results = await Promise.allSettled(
+    NEWS_CATEGORIES.map((category) => fetchCategoryFeed(category))
   );
-
-  const results = await Promise.allSettled(feedPromises);
 
   const loadedArticles = results
     .filter((result) => result.status === "fulfilled")
@@ -491,7 +569,7 @@ async function loadNews() {
       );
     } else if (failedCount === results.length) {
       showMessage(
-        "Could not load news right now. The feed server may be down or slow.",
+        "Could not load news right now. Check your Edge Function or GNews limit.",
         true,
         true
       );
@@ -533,7 +611,7 @@ function displayNews(selectedCategory) {
     if (loadMoreBtn) loadMoreBtn.classList.add("hidden");
 
     if (selectedCategory === "following" && followedSources.length === 0) {
-      showMessage("You are not following any newspapers. Click BBC, The Hindu, or Times of India above to follow.");
+      showMessage("You are not following any newspapers. Click a source above to follow.");
     } else if (selectedCategory === "saved" && !currentUser) {
       showMessage("Please sign in to view your saved articles.");
     } else if (selectedCategory === "saved" && !keyword) {
@@ -616,7 +694,7 @@ function displayNews(selectedCategory) {
 }
 
 // ==========================================
-// 10. EVENT LISTENERS & STARTUP
+// 10. EVENT LISTENERS, STARTUP & PWA SERVICE WORKER
 // ==========================================
 
 categoryButtons.forEach((button) => {
@@ -643,7 +721,7 @@ if (loadMoreBtn) {
   });
 }
 
-// Start the app: load news immediately and check if a Supabase user is signed in
+// Start the app
 initAuth();
 updateSavedCount();
 loadNews();
