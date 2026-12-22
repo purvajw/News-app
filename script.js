@@ -14,7 +14,9 @@ const supabaseClient = window.supabase.createClient(
 
 // Supabase Edge Function URL (your GNews API key stays secret on the server)
 const NEWS_FUNCTION_URL = `${SUPABASE_CONFIG.url}/functions/v1/super-task`;
-const NEWS_CATEGORIES = ["technology", "business", "sports"];
+
+const CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
+const categoryCache = new Map(); // category -> { articles, timestamp }
 
 const THEME_KEY = "theme";
 const FOLLOWED_KEY = "followedSources";
@@ -108,38 +110,58 @@ if (themeToggle) {
   });
 }
 
+
+
 // ==========================================
-// 5. FOLLOW / UNFOLLOW NEWSPAPERS
+// 5. DYNAMIC FOLLOW / UNFOLLOW SOURCES
 // ==========================================
 
-let followedSources = readStorage(FOLLOWED_KEY, ["BBC", "The Hindu", "Times of India"]);
+const sourceFiltersContainer = document.getElementById("source-filters");
+let followedSources = readStorage(FOLLOWED_KEY, []);
 if (!Array.isArray(followedSources)) {
-  followedSources = ["BBC", "The Hindu", "Times of India"];
+  followedSources = [];
 }
 
-function updateSourceButtons() {
-  sourceButtons.forEach((btn) => {
-    const source = btn.getAttribute("data-source");
-    btn.classList.toggle("active", followedSources.includes(source));
+function renderSourceButtons() {
+  if (!sourceFiltersContainer) return;
+  sourceFiltersContainer.textContent = "";
+
+  // Collect unique source names from the loaded articles
+  const availableSources = [...new Set(allArticles.map((a) => a.source))].sort();
+
+  if (availableSources.length === 0) return;
+
+  const label = document.createElement("span");
+  label.textContent = "Follow: ";
+  label.style.marginRight = "6px";
+  sourceFiltersContainer.appendChild(label);
+
+  availableSources.forEach((source) => {
+    const btn = document.createElement("button");
+    btn.className = followedSources.includes(source) ? "source-btn active" : "source-btn";
+    btn.textContent = source;
+    btn.addEventListener("click", () => {
+      if (followedSources.includes(source)) {
+        followedSources = followedSources.filter((s) => s !== source);
+      } else {
+        followedSources.push(source);
+      }
+      writeStorage(FOLLOWED_KEY, followedSources);
+      renderSourceButtons();
+      visibleCount = PAGE_SIZE;
+      displayNews(currentCategory);
+    });
+    sourceFiltersContainer.appendChild(btn);
   });
 }
 
-sourceButtons.forEach((btn) => {
-  btn.addEventListener("click", () => {
-    const source = btn.getAttribute("data-source");
-    if (followedSources.includes(source)) {
-      followedSources = followedSources.filter((s) => s !== source);
-    } else {
-      followedSources.push(source);
-    }
-    writeStorage(FOLLOWED_KEY, followedSources);
-    updateSourceButtons();
-    visibleCount = PAGE_SIZE;
-    displayNews(currentCategory);
-  });
-});
 
-updateSourceButtons();
+
+
+
+
+
+
 
 // ==========================================
 // 6. SUPABASE AUTH (REGISTER, SIGN IN, RESET, LOG OUT)
@@ -476,6 +498,21 @@ function getSafeUrl(url) {
   }
 }
 
+function formatTimeAgo(dateString) {
+  if (!dateString) return "";
+  const published = new Date(dateString);
+  if (Number.isNaN(published.getTime())) return "";
+
+  const seconds = Math.floor((Date.now() - published.getTime()) / 1000);
+  if (seconds < 60) return "Just now";
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  return `${days}d ago`;
+}
+
 function showMessage(text, isError = false, showRetry = false) {
   newsContainer.textContent = "";
 
@@ -492,7 +529,7 @@ function showMessage(text, isError = false, showRetry = false) {
     retryBtn.className = "cat-btn";
     retryBtn.style.marginTop = "12px";
     retryBtn.textContent = "Retry";
-    retryBtn.addEventListener("click", loadNews);
+    retryBtn.addEventListener("click", () => loadNews(currentCategory));
     box.appendChild(retryBtn);
   }
 
@@ -500,12 +537,18 @@ function showMessage(text, isError = false, showRetry = false) {
 }
 
 async function fetchCategoryFeed(category) {
+  const cached = categoryCache.get(category);
+  if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
+    return cached.articles;
+  }
+
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 8000);
 
   try {
+    const apiCategory = category === "all" || category === "following" ? "general" : category;
     const response = await fetch(
-      `${NEWS_FUNCTION_URL}?category=${encodeURIComponent(category)}`,
+      `${NEWS_FUNCTION_URL}?category=${encodeURIComponent(apiCategory)}`,
       {
         headers: {
           apikey: SUPABASE_CONFIG.anonKey,
@@ -514,6 +557,12 @@ async function fetchCategoryFeed(category) {
         signal: controller.signal
       }
     );
+
+    if (response.status === 429) {
+      const limitError = new Error("Daily news limit reached. Please try again tomorrow.");
+      limitError.code = "RATE_LIMIT";
+      throw limitError;
+    }
 
     if (!response.ok) {
       throw new Error(`HTTP error ${response.status}`);
@@ -524,13 +573,21 @@ async function fetchCategoryFeed(category) {
       throw new Error("Invalid news response.");
     }
 
-    return data.articles.map((item) => ({
+    const articles = data.articles.map((item) => ({
       title: item.title || "Untitled article",
       source: item.source || "GNews",
-      category: category,
+      category: category === "all" || category === "following" ? item.category || "general" : category,
       url: getSafeUrl(item.url),
-      image: getSafeUrl(item.image)
+      image: getSafeUrl(item.image),
+      publishedAt: item.publishedAt || null
     }));
+
+    categoryCache.set(category, {
+      articles,
+      timestamp: Date.now()
+    });
+
+    return articles;
   } finally {
     clearTimeout(timeoutId);
   }
@@ -546,44 +603,43 @@ function deduplicateArticles(articles) {
   });
 }
 
-async function loadNews() {
+async function loadNews(selectedCategory = currentCategory) {
+  // Saved tab uses Supabase bookmarks, no API call needed
+  if (selectedCategory === "saved") {
+    renderSourceButtons();
+    displayNews(selectedCategory);
+    return;
+  }
+
   showMessage("Loading latest news headlines...");
 
-  const results = await Promise.allSettled(
-    NEWS_CATEGORIES.map((category) => fetchCategoryFeed(category))
-  );
+  try {
+    const articles = await fetchCategoryFeed(selectedCategory);
+    allArticles = deduplicateArticles(articles);
 
-  const loadedArticles = results
-    .filter((result) => result.status === "fulfilled")
-    .flatMap((result) => result.value);
+    if (allArticles.length === 0) {
+      showMessage("The news feed is currently empty. Please try again later.", false, true);
+      return;
+    }
 
-  const failedCount = results.filter((result) => result.status === "rejected").length;
-  allArticles = deduplicateArticles(loadedArticles);
-
-  if (allArticles.length === 0) {
+    displayNews(selectedCategory);
+  } catch (err) {
     if (!navigator.onLine) {
       showMessage(
         "You appear to be offline. Check your connection and try again.",
         true,
         true
       );
-    } else if (failedCount === results.length) {
+    } else if (err.code === "RATE_LIMIT") {
       showMessage(
-        "Could not load news right now. Check your Edge Function or GNews limit.",
+        "Daily news limit reached. Please try again tomorrow.",
         true,
         true
       );
     } else {
-      showMessage(
-        "The news feed is currently empty. Please try again later.",
-        false,
-        true
-      );
+      showMessage("Could not load news right now. Please try again.", true, true);
     }
-    return;
   }
-
-  displayNews(currentCategory);
 }
 
 // ==========================================
@@ -656,6 +712,15 @@ function displayNews(selectedCategory) {
 
     meta.appendChild(sourceSpan);
     meta.appendChild(categorySpan);
+
+    const timeAgoText = formatTimeAgo(article.publishedAt);
+    if (timeAgoText) {
+      const timeSpan = document.createElement("span");
+      timeSpan.className = "news-time";
+      timeSpan.textContent = timeAgoText;
+      meta.appendChild(timeSpan);
+    }
+
     card.appendChild(meta);
 
     const heading = document.createElement("h2");
@@ -703,7 +768,7 @@ categoryButtons.forEach((button) => {
     button.classList.add("active");
     currentCategory = button.getAttribute("data-category");
     visibleCount = PAGE_SIZE;
-    displayNews(currentCategory);
+    loadNews(currentCategory);
   });
 });
 
